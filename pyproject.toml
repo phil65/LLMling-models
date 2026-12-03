@@ -2,7 +2,7 @@
 
 [project]
 name = "llmling-models"
-version = "1.9.0"
+version = "2.0.0"
 description = "Extra pydantic-ai models (human-in-the-loop, model routing, remote models) and model configs for AgentPool"
 readme = "README.md"
 requires-python = ">=3.14"
