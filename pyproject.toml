@@ -50,19 +50,9 @@ Homepage = "https://github.com/phil65/LLMling-models"
 Issues = "https://github.com/phil65/LLMling-models/issues"
 Source = "https://github.com/phil65/LLMling-models"
 
-[project.scripts]
-llmling-models = "llmling_models.__main__:main_cli"
-
 [project.optional-dependencies]
 default = ["pydantic-ai"]
-openai = ["openai"]
 remote = ["fastapi", "uvicorn", "websockets>=14.0"]
-server = [
-  "uvicorn>=0.25.0",
-  "fastapi>=0.109.0",
-  "pyyaml>=6.0",
-  "websockets>=14.0",
-]
 tokenizers = ["tokenizers"]
 transformers = ["transformers"]
 

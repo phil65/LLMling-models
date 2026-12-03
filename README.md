@@ -38,7 +38,6 @@ Optional extras:
 
 | Extra | Enables |
 |---|---|
-| `server` | OpenAI-compatible server and the `llmling-models` CLI |
 | `remote` | Remote model / remote input servers (FastAPI, websockets) |
 | `default` | The full `pydantic-ai` package with all of its providers |
 
@@ -63,7 +62,6 @@ print(result.output)  # Hello from llmling-models
   `RemoteInputModel`, `RemoteProxyModel`, `function_to_model()`.
 - **Config models**: `llmling_models_config` holds pydantic configs (`StringModelConfig`,
   `OpenAIModelConfig`, `OpenAICompatibleModelConfig`, `AnthropicModelConfig`, ...) with a `get_model()` factory.
-- **CLI**: OpenAI-compatible API server.
 
 ## Extended infer_model
 
@@ -226,17 +224,6 @@ config = OpenAICompatibleModelConfig(
     provider_name="lm-studio",
 )
 model = config.get_model()
-```
-
-## CLI
-
-With the `server` extra installed:
-
-```bash
-# OpenAI-compatible API server
-llmling-models serve --model gpt4=openai:gpt-4o --port 8000 --api-key secret
-llmling-models serve --config models.yml
-llmling-models serve --auto-discover
 ```
 
 ## License

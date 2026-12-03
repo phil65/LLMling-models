@@ -6,7 +6,7 @@
 implementations and model configs, built primarily for
 [AgentPool](https://github.com/phil65/agentpool) (a downstream consumer: keep the public API
 stable). It also ships `llmling_models_config`, a lightweight package of pydantic config
-models that build these models, plus a small CLI (an OpenAI-compatible server).
+models that build these models.
 
 ## Architecture
 
@@ -25,10 +25,6 @@ Two import packages live under `src/` (both built into one wheel, see
     comma-separated fallback chains; every provider prefix goes to pydantic-ai.
     `_REMOVED_PREFIXES` makes the prefixes it used to resolve itself fail with their
     replacement.
-  - `openai_server/`: OpenAI-compatible FastAPI server (`server.py:OpenAIServer`,
-    `model_registry.py:ModelRegistry`).
-  - `__main__.py`: argparse CLI `llmling-models` (`serve`).
-    Imports the server eagerly, needs the `server` extra.
   - `formatting.py`, `utils.py`, `log.py`: helpers.
 - `src/llmling_models_config/configs.py`: discriminated-union config models
   (`AnyModelConfig`, `StringModelConfig`, `OpenAIModelConfig`, `OpenAICompatibleModelConfig`,
@@ -43,7 +39,6 @@ Two import packages live under `src/` (both built into one wheel, see
 | New model-string prefix | `src/llmling_models/models/helpers.py` (`infer_model`) |
 | An OpenAI-compatible service | `OpenAICompatibleModelConfig` (no provider class needed) |
 | New config type | `src/llmling_models_config/configs.py` + `AnyModelConfig` + `__init__.py` |
-| OpenAI-compatible server / CLI | `openai_server/`, `__main__.py` |
 | Public exports | `src/llmling_models/__init__.py` |
 | Tests | `tests/` |
 
@@ -85,10 +80,12 @@ uv build
   `capabilities=[NativeTool(...)]`. Check imports after `uv lock --upgrade`.
 - `llmling_models` imports `pydantic_ai.models.openai` eagerly, hence the
   `pydantic-ai-slim[openai]` dependency.
-- Extras: `server`/`remote` (FastAPI), `default` (full pydantic-ai).
+- Extras: `remote` (FastAPI, uvicorn, websockets: the remote model/input servers and
+  clients), `default` (full pydantic-ai).
 - Providers, their API keys and logins are pydantic-ai's (`github-copilot`, `openai-codex`,
   `xai`, ...). The own providers, OAuth logins (Copilot, Codex, Zen, Poe), `CodeModeToolset`,
-  `tool_bridge` and the AI commit-message git hook were removed (2026-12-03).
+  `tool_bridge`, the AI commit-message git hook, the OpenAI-compatible model server and the
+  `llmling-models` CLI were removed (2026-12-03).
 - Anthropic Claude Pro/Max OAuth (`anthropic-max:`, `anthropic-auth`) was removed: Anthropic
   does not permit third-party tools to log in with or route requests through Claude plan
   credentials (https://code.claude.com/docs/en/legal-and-compliance).
