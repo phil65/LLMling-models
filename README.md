@@ -1,5 +1,13 @@
 # LLMling-models
 
+> [!IMPORTANT]
+> **This project is archived.** What was left of it moved into
+> [AgentPool](https://github.com/phil65/agentpool) 2.19: `infer_model`, `function_to_model` and
+> `FixedArgsTestModel` are in `agentpool.llm`, and the model configs (`AnyModelConfig`,
+> `OpenAIModelConfig`, `OpenAICompatibleModelConfig`, ...) in `agentpool_config.model_configs`.
+> The last release on PyPI is 2.0.0; `main` additionally drops the experimental models
+> (input, user-select, delegation, augmented, remote) and was never released.
+
 [![PyPI License](https://img.shields.io/pypi/l/llmling-models.svg)](https://pypi.org/project/llmling-models/)
 [![Package status](https://img.shields.io/pypi/status/llmling-models.svg)](https://pypi.org/project/llmling-models/)
 [![Monthly downloads](https://img.shields.io/pypi/dm/llmling-models.svg)](https://pypi.org/project/llmling-models/)
