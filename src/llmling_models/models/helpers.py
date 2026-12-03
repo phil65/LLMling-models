@@ -20,6 +20,9 @@ _REMOVED_PREFIXES = {
     "zen": f"{_OPENAI_COMPATIBLE} (https://opencode.ai/zen/v1)",
     "perplexity": f"{_OPENAI_COMPATIBLE} (https://api.perplexity.ai)",
     "lm-studio": f"{_OPENAI_COMPATIBLE} (http://localhost:1234/v1)",
+    "input": "no replacement (the human-input model is gone)",
+    "remote_model": "no replacement (the remote proxy model is gone)",
+    "remote_input": "no replacement (the remote human-input model is gone)",
 }
 """Prefixes llmling-models used to resolve itself, and what replaces each."""
 
@@ -52,7 +55,7 @@ def infer_model(model: str | Model) -> Model:
     return _infer_single_model(model)
 
 
-def _infer_single_model(model: str | Model) -> Model:  # noqa: PLR0911
+def _infer_single_model(model: str | Model) -> Model:
     """Extended infer_model from pydantic-ai."""
     if not isinstance(model, str):
         return model
@@ -60,18 +63,6 @@ def _infer_single_model(model: str | Model) -> Model:  # noqa: PLR0911
     if replacement := _REMOVED_PREFIXES.get(model.split(":", 1)[0]):
         msg = f"Model prefix {model.split(':', 1)[0]!r} was removed: {replacement}"
         raise ValueError(msg)
-    if model == "input":
-        from llmling_models import InputModel
-
-        return InputModel()
-    if model.startswith("remote_model"):
-        from llmling_models.models.remote_model import RemoteProxyModel
-
-        return RemoteProxyModel(url=model.removeprefix("remote_model:"))
-    if model.startswith("remote_input"):
-        from llmling_models.models.remote_input import RemoteInputModel
-
-        return RemoteInputModel(url=model.removeprefix("remote_input:"))
     if model.startswith("import:"):
 
         class Importer(BaseModel):

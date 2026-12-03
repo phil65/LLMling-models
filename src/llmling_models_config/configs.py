@@ -26,9 +26,6 @@ if TYPE_CHECKING:
     from pydantic_ai.models.openai import OpenAIResponsesModelSettings
     from pydantic_ai.models.openrouter import OpenRouterModelSettings
 
-    from llmling_models import DelegationMultiModel, InputModel
-    from llmling_models.models.augmented import AugmentedModel
-
 
 class BaseModelConfig(Schema):
     """Base for model configurations."""
@@ -63,126 +60,6 @@ def _build_model(config: ModelId | str | BaseModelConfig) -> Model:
     if isinstance(model, Model) and (settings := config.get_model_settings()):
         model._settings = merge_model_settings(model.settings, settings)
     return model
-
-
-class PrePostPromptConfig(Schema):
-    """Configuration for pre/post prompts."""
-
-    model_config = ConfigDict(json_schema_extra={"x-doc-title": "Pre/post prompt"})
-
-    text: str = Field(
-        examples=["You are a helpful assistant", "Process this carefully"],
-        title="Prompt text",
-    )
-    """The prompt text to be applied."""
-
-    model: ModelId | BaseModelConfig | str = Field(
-        examples=[["openai:gpt-5-nano", "anthropic:claude-sonnet-4-5"]],
-        title="Model identifier",
-    )
-    """The model to use for processing the prompt."""
-
-
-class AugmentedModelConfig(BaseModelConfig):
-    """Configuration for model with pre/post prompt processing.
-
-    The post-prompt is not applied when the model is streamed (only the pre-prompt is).
-    """
-
-    model_config = ConfigDict(json_schema_extra={"x-doc-title": "Augmented model"})
-
-    type: Literal["augmented"] = Field(default="augmented", init=False)
-    """Type identifier for augmented model."""
-
-    main_model: ModelId | BaseModelConfig | str = Field(
-        examples=["openai:gpt-5-nano", "anthropic:claude-sonnet-4-5"],
-        title="Primary model",
-    )
-    """The primary model identifier."""
-
-    pre_prompt: PrePostPromptConfig | None = Field(
-        default=None,
-        title="Pre-processing prompt",
-    )
-    """Optional configuration for prompt preprocessing."""
-
-    post_prompt: PrePostPromptConfig | None = Field(
-        default=None,
-        title="Post-processing prompt",
-    )
-    """Optional configuration for prompt postprocessing."""
-
-    def get_model(self) -> AugmentedModel:
-        from llmling_models.models.augmented import (
-            AugmentedModel,
-            PrePostPromptConfig as RuntimePrePostPromptConfig,
-        )
-
-        def convert(cfg: PrePostPromptConfig | None) -> RuntimePrePostPromptConfig | None:
-            if cfg is None:
-                return None
-            return RuntimePrePostPromptConfig(text=cfg.text, model=_build_model(cfg.model))
-
-        return AugmentedModel(
-            main_model=_build_model(self.main_model),
-            pre_prompt=convert(self.pre_prompt),
-            post_prompt=convert(self.post_prompt),
-        )
-
-
-class DelegationModelConfig(BaseModelConfig):
-    """Configuration for delegation-based model selection."""
-
-    model_config = ConfigDict(json_schema_extra={"x-doc-title": "Delegation model"})
-
-    type: Literal["delegation"] = Field(default="delegation", init=False)
-    """Type identifier for delegation model."""
-
-    selector_model: ModelId | str | BaseModelConfig = Field(
-        examples=["openai:gpt-5-nano"],
-        title="Selector model",
-    )
-    """Model responsible for selecting which model to use."""
-
-    models: list[ModelId | str | BaseModelConfig] = Field(
-        min_length=1,
-        title="Available models",
-        examples=[["openai:gpt-5-nano", "anthropic:claude-sonnet-4-5"]],
-    )
-    """List of available models to choose from."""
-
-    selection_prompt: str = Field(
-        examples=["Choose the best model for this task", "Select appropriate model"],
-        title="Selection prompt",
-    )
-    """Prompt used to guide the selector model's decision."""
-
-    model_descriptions: dict[str, str] | None = Field(
-        default=None,
-        title="Model descriptions",
-        examples=[
-            {
-                "openai:gpt-5-nano": "A small, fast model",
-                "anthropic:claude-sonnet-4-5": "A large, powerful model",
-            }
-        ],
-    )
-    """Optional descriptions of each model for selection purposes."""
-
-    def get_model(self) -> DelegationMultiModel:
-        from llmling_models.models import DelegationMultiModel
-
-        # String ids stay strings: the selector answers with them.
-        models = [_build_model(m) if isinstance(m, BaseModelConfig) else m for m in self.models]
-        descriptions: dict[str | Model, str] | None = (
-            {**self.model_descriptions} if self.model_descriptions else None
-        )
-        return DelegationMultiModel(
-            selector_model=_build_model(self.selector_model),
-            models=models,
-            selection_prompt=self.selection_prompt,
-            model_descriptions=descriptions,
-        )
 
 
 class FallbackModelConfig(BaseModelConfig):
@@ -225,154 +102,6 @@ class ImportModelConfig(BaseModelConfig):
 
     def get_model(self) -> Any:
         return self.model(**self.kw_args) if isinstance(self.model, type) else self.model
-
-
-class InputModelConfig(BaseModelConfig):
-    """Configuration for human input model."""
-
-    model_config = ConfigDict(json_schema_extra={"x-doc-title": "Input model"})
-
-    type: Literal["input"] = Field(default="input", init=False)
-    """Type identifier for input model."""
-
-    prompt_template: str = Field(
-        default="👤 Please respond to: {prompt}",
-        examples=["👤 Please respond to: {prompt}", "User input required: {prompt}"],
-        title="Prompt display template",
-    )
-    """Template for displaying the prompt to the user."""
-
-    show_system: bool = Field(default=True, title="Show system messages")
-    """Whether to show system messages."""
-
-    input_prompt: str = Field(
-        default="Your response: ",
-        examples=["Your response: ", "Enter reply: "],
-        title="Input request text",
-    )
-    """Text displayed when requesting input."""
-
-    handler: ImportString[Any] = Field(
-        default="llmling_models:DefaultInputHandler",
-        validate_default=True,
-        title="Input handler",
-    )
-    """Handler for processing user input."""
-
-    def get_model(self) -> InputModel:
-        from llmling_models.models.input_model import InputModel
-
-        return InputModel(
-            prompt_template=self.prompt_template,
-            show_system=self.show_system,
-            input_prompt=self.input_prompt,
-            handler=self.handler,
-        )
-
-
-class RemoteInputConfig(BaseModelConfig):
-    """Configuration for remote human input."""
-
-    model_config = ConfigDict(json_schema_extra={"x-doc-title": "Remote input model"})
-
-    type: Literal["remote-input"] = Field(default="remote-input", init=False)
-    """Type identifier for remote input model."""
-
-    url: str = Field(
-        default="ws://localhost:8000/v1/chat/stream",
-        examples=["ws://localhost:8000/v1/chat/stream", "wss://api.example.com/chat"],
-        title="WebSocket URL",
-    )
-    """WebSocket URL for connecting to the remote input service."""
-
-    api_key: SecretStr | None = Field(default=None, title="API key", examples=["abc123"])
-    """Optional API key for authentication."""
-
-    def get_model(self) -> Any:
-        from llmling_models.models.remote_input import RemoteInputModel
-
-        key = self.api_key.get_secret_value() if self.api_key else None
-        return RemoteInputModel(url=self.url, api_key=key)
-
-
-class RemoteProxyConfig(BaseModelConfig):
-    """Configuration for remote model proxy."""
-
-    model_config = ConfigDict(json_schema_extra={"x-doc-title": "Remote proxy model"})
-
-    type: Literal["remote-proxy"] = Field(default="remote-proxy", init=False)
-    """Type identifier for remote proxy model."""
-
-    url: str = Field(
-        default="ws://localhost:8000/v1/completion/stream",
-        examples=[
-            "ws://localhost:8000/v1/completion/stream",
-            "wss://api.example.com/completion",
-        ],
-        title="WebSocket URL",
-    )
-    """WebSocket URL for connecting to the remote model service."""
-
-    api_key: SecretStr | None = Field(default=None, title="API key", examples=["abc123"])
-    """Optional API key for authentication."""
-
-    def get_model(self) -> Any:
-        from llmling_models.models.remote_model import RemoteProxyModel
-
-        key = self.api_key.get_secret_value() if self.api_key else None
-        return RemoteProxyModel(url=self.url, api_key=key)
-
-
-class UserSelectModelConfig(BaseModelConfig):
-    """Configuration for interactive model selection."""
-
-    model_config = ConfigDict(json_schema_extra={"x-doc-title": "User select model"})
-
-    type: Literal["user-select"] = Field(default="user-select", init=False)
-    """Type identifier for user-select model."""
-
-    models: list[ModelId | str | BaseModelConfig] = Field(
-        min_length=1,
-        title="Selectable models",
-        examples=[["openai:gpt-5-nano", "anthropic:claude-sonnet-4-5"]],
-    )
-    """List of models the user can choose from."""
-
-    prompt_template: str = Field(
-        default="🤖 Choose a model for: {prompt}",
-        examples=["🤖 Choose a model for: {prompt}", "Select model for: {prompt}"],
-        title="Selection prompt template",
-    )
-    """Template for displaying the choice prompt to the user."""
-
-    show_system: bool = Field(default=True, title="Show system messages")
-    """Whether to show system messages during selection."""
-
-    input_prompt: str = Field(
-        default="Enter model number (0-{max}): ",
-        examples=["Enter model number (0-{max}): ", "Choose (0-{max}): "],
-        title="Selection input prompt",
-    )
-    """Text displayed when requesting model selection."""
-
-    handler: ImportString[Any] = Field(
-        default="llmling_models:DefaultInputHandler",
-        validate_default=True,
-        title="Selection handler",
-    )
-    """Handler for processing user selection input."""
-
-    def get_model(self) -> Any:
-        from llmling_models.models import UserSelectModel
-
-        converted_models = [_build_model(m) for m in self.models]
-        return UserSelectModel(
-            models=converted_models,
-            prompt_template=self.prompt_template,
-            show_system=self.show_system,
-            input_prompt=self.input_prompt,
-            handler=self.handler,
-        )
 
 
 class StringModelConfig(BaseModelConfig):
@@ -1580,18 +1309,12 @@ class ModelSettings(Schema):
 
 
 AnyModelConfig = Annotated[
-    AugmentedModelConfig
-    | DelegationModelConfig
-    | FallbackModelConfig
+    FallbackModelConfig
     | FunctionModelConfig
     | ImportModelConfig
-    | InputModelConfig
     | OpenRouterModelConfig
-    | RemoteInputConfig
-    | RemoteProxyConfig
     | StringModelConfig
     | TestModelConfig
-    | UserSelectModelConfig
     | OpenAIModelConfig
     | OpenAICompatibleModelConfig
     | AnthropicModelConfig

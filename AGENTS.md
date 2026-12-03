@@ -2,8 +2,8 @@
 
 ## Overview
 
-`llmling-models` is a library of extra [pydantic-ai](https://ai.pydantic.dev/) `Model`
-implementations and model configs, built primarily for
+`llmling-models` is a small library of [pydantic-ai](https://ai.pydantic.dev/) model helpers
+and model configs, built primarily for
 [AgentPool](https://github.com/phil65/agentpool) (a downstream consumer: keep the public API
 stable). It also ships `llmling_models_config`, a lightweight package of pydantic config
 models that build these models.
@@ -14,18 +14,15 @@ Two import packages live under `src/` (both built into one wheel, see
 `[tool.uv.build-backend] module-name`):
 
 - `src/llmling_models/`: the runtime implementation.
-  - `__init__.py`: public API re-exports (`MultiModel`, `InputModel`, `DelegationMultiModel`,
-    `UserSelectModel`, `infer_model`, `function_to_model`).
-  - `models/`: `Model` subclasses. `multi.py` (`MultiModel` base, a `schemez.Schema` +
-    `Model`), `delegation.py`, `userselect.py`, `augmented.py` (pre/post prompts),
-    `input_model/` (human input), `remote_input/` and `remote_model/` (each with a client
-    `model.py` and a FastAPI `server.py`), `function_to_model.py`, `test_model.py` (`FixedArgsTestModel`).
+  - `__init__.py`: public API re-exports (`infer_model`, `function_to_model`).
+  - `models/`: `function_to_model.py` (a callable as a `FunctionModel`), `test_model.py`
+    (`FixedArgsTestModel`).
   - `models/helpers.py`: `infer_model()`, which resolves string ids. It handles its own
-    prefixes (`input`, `remote_model:`, `remote_input:`, `import:`, `test:`) and
+    prefixes (`import:`, `test:`) and
     comma-separated fallback chains; every provider prefix goes to pydantic-ai.
     `_REMOVED_PREFIXES` makes the prefixes it used to resolve itself fail with their
     replacement.
-  - `formatting.py`, `utils.py`, `log.py`: helpers.
+  - `formatting.py`: message part formatting for `function_to_model`.
 - `src/llmling_models_config/configs.py`: discriminated-union config models
   (`AnyModelConfig`, `StringModelConfig`, `OpenAIModelConfig`, `OpenAICompatibleModelConfig`,
   `AnthropicModelConfig`, ...).
@@ -80,12 +77,14 @@ uv build
   `capabilities=[NativeTool(...)]`. Check imports after `uv lock --upgrade`.
 - `llmling_models` imports `pydantic_ai.models.openai` eagerly, hence the
   `pydantic-ai-slim[openai]` dependency.
-- Extras: `remote` (FastAPI, uvicorn, websockets: the remote model/input servers and
-  clients), `default` (full pydantic-ai).
+- Extra: `default` (full pydantic-ai).
 - Providers, their API keys and logins are pydantic-ai's (`github-copilot`, `openai-codex`,
   `xai`, ...). The own providers, OAuth logins (Copilot, Codex, Zen, Poe), `CodeModeToolset`,
   `tool_bridge`, the AI commit-message git hook, the OpenAI-compatible model server and the
-  `llmling-models` CLI were removed (2026-12-03).
+  `llmling-models` CLI were removed (2026-12-03), and so were the experimental models
+  (`InputModel`, `UserSelectModel`, `DelegationMultiModel`, `AugmentedModel`, the remote
+  input/proxy models and their servers, with their configs and prefixes). pydantic-ai's
+  `SelectModel` and `ModelFallback` capabilities cover model routing.
 - Anthropic Claude Pro/Max OAuth (`anthropic-max:`, `anthropic-auth`) was removed: Anthropic
   does not permit third-party tools to log in with or route requests through Claude plan
   credentials (https://code.claude.com/docs/en/legal-and-compliance).

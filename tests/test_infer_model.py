@@ -43,6 +43,9 @@ def test_pydantic_ai_providers_are_used(monkeypatch: pytest.MonkeyPatch) -> None
         ("zen:kimi-k2", "openai-compatible"),
         ("perplexity:sonar", "openai-compatible"),
         ("lm-studio:qwen", "openai-compatible"),
+        ("input", "no replacement"),
+        ("remote_model:ws://host/v1", "no replacement"),
+        ("remote_input:ws://host/v1", "no replacement"),
     ],
 )
 def test_removed_prefixes_name_their_replacement(model: str, replacement: str) -> None:

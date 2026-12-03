@@ -36,7 +36,6 @@ classifiers = [
 dependencies = [
   "anyenv[httpx2]>=2.1.0",
   # Only add below (Copier)
-  "httpx2>=2.16.0",
   "pydantic",
   "pydantic-ai-slim[openai]>=2.68.0",
   "schemez>=2.5.0",
@@ -52,9 +51,6 @@ Source = "https://github.com/phil65/LLMling-models"
 
 [project.optional-dependencies]
 default = ["pydantic-ai"]
-remote = ["fastapi", "uvicorn", "websockets>=14.0"]
-tokenizers = ["tokenizers"]
-transformers = ["transformers"]
 
 [dependency-groups]
 dev = [
