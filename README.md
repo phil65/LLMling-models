@@ -22,9 +22,8 @@
 [![Package status](https://codecov.io/gh/phil65/llmling-models/branch/main/graph/badge.svg)](https://codecov.io/gh/phil65/llmling-models/)
 [![PyUp](https://pyup.io/repos/github/phil65/llmling-models/shield.svg)](https://pyup.io/repos/github/phil65/llmling-models/)
 
-Extra [pydantic-ai](https://ai.pydantic.dev/) models, providers and toolsets: human-in-the-loop
-models, model routing, prompt augmentation, remote models, a "code mode"
-toolset and an extended `infer_model()`. Built for
+Extra [pydantic-ai](https://ai.pydantic.dev/) models: human-in-the-loop models, model routing,
+prompt augmentation, remote models, config models and an extended `infer_model()`. Built for
 [AgentPool](https://github.com/phil65/agentpool), but everything works with plain pydantic-ai.
 
 **Documentation:** https://phil65.github.io/LLMling-models/
@@ -41,7 +40,6 @@ Optional extras:
 |---|---|
 | `server` | OpenAI-compatible server and the `llmling-models` CLI |
 | `remote` | Remote model / remote input servers (FastAPI, websockets) |
-| `codemode` | fastmcp, for the MCP tool bridge (`llmling_models.tool_bridge`) |
 | `default` | The full `pydantic-ai` package with all of its providers |
 
 ## Quickstart
@@ -59,29 +57,22 @@ print(result.output)  # Hello from llmling-models
 
 ## Features
 
-- **Extended `infer_model()`**: extra prefixes (`openrouter:`, `grok:`, `deepseek:`,
-  `perplexity:`, `copilot:`, `lm-studio:`, `zen:`, `input`,
-  `remote_model:`, `remote_input:`, `import:`, `test:`) and comma-separated fallback chains.
+- **Extended `infer_model()`**: extra prefixes (`input`, `remote_model:`, `remote_input:`,
+  `import:`, `test:`) and comma-separated fallback chains; everything else goes to pydantic-ai.
 - **Models**: `InputModel`, `UserSelectModel`, `DelegationMultiModel`, `AugmentedModel`,
   `RemoteInputModel`, `RemoteProxyModel`, `function_to_model()`.
-- **Providers**: GitHub Copilot, LM Studio, Requesty, Moondream, OpenCode Zen.
-- **`CodeModeToolset`**: exposes tools as a Python API the model can script against.
 - **Config models**: `llmling_models_config` holds pydantic configs (`StringModelConfig`,
-  `OpenAIModelConfig`, `AnthropicModelConfig`, ...) with a `get_model()` factory.
-- **CLI**: OpenAI-compatible API server and OAuth logins.
+  `OpenAIModelConfig`, `OpenAICompatibleModelConfig`, `AnthropicModelConfig`, ...) with a `get_model()` factory.
+- **CLI**: OpenAI-compatible API server.
 
 ## Extended infer_model
 
 ```python
 from llmling_models import infer_model
 
-model = infer_model("openai:gpt-4o")  # standard pydantic-ai ids still work
+model = infer_model("openai:gpt-4o")  # every pydantic-ai id works, e.g.
 model = infer_model("openrouter:anthropic/claude-sonnet-4.5")  # OPENROUTER_API_KEY
-model = infer_model("grok:grok-4")  # X_AI_API_KEY or GROK_API_KEY
-model = infer_model("deepseek:deepseek-chat")  # DEEPSEEK_API_KEY
-model = infer_model("perplexity:sonar")  # PERPLEXITY_API_KEY
-model = infer_model("copilot:gpt-4o-mini")  # GitHub Copilot token
-model = infer_model("lm-studio:model-name")  # local LM Studio server
+model = infer_model("github-copilot:gpt-5")  # GITHUB_COPILOT_API_KEY
 
 model = infer_model("input")  # human types the answer
 model = infer_model("remote_model:ws://host:8000/v1/completion/stream")
@@ -93,17 +84,14 @@ model = infer_model("test:Custom response")  # TestModel with fixed output
 model = infer_model("openai:gpt-4o,anthropic:claude-sonnet-4-5")
 ```
 
-| Provider | Environment variable |
+Providers come from pydantic-ai (`xai:`, `deepseek:`, `github-copilot:`, `openai-codex:`, ...).
+The prefixes llmling-models resolved itself were removed; `infer_model` names the replacement:
+
+| Removed prefix | Replacement |
 |---|---|
-| OpenRouter | `OPENROUTER_API_KEY` |
-| Grok (X.AI) | `X_AI_API_KEY` or `GROK_API_KEY` |
-| DeepSeek | `DEEPSEEK_API_KEY` |
-| Perplexity | `PERPLEXITY_API_KEY` |
-| Copilot | `GITHUB_COPILOT_API_KEY` (or `llmling-models copilot-auth`) |
-| LM Studio | `LM_STUDIO_BASE_URL` (default `http://localhost:1234/v1`) |
-| Requesty | `REQUESTY_API_KEY` |
-| OpenCode Zen | `OPENCODE_API_KEY` |
-| OpenAI | `OPENAI_API_KEY` |
+| `grok:` | `xai:` (pydantic-ai's `xai` extra) |
+| `copilot:` | `github-copilot:` (token in `GITHUB_COPILOT_API_KEY`) |
+| `lm-studio:`, `perplexity:`, `zen:` | `OpenAICompatibleModelConfig` with the service's base URL |
 
 ## Models
 
@@ -213,47 +201,6 @@ server.run(host="0.0.0.0", port=8000)
 The matching operator server for `RemoteInputModel` lives in
 `llmling_models.models.remote_input.server`.
 
-## CodeModeToolset
-
-`CodeModeToolset` wraps other toolsets and exposes a single Python execution tool in which all
-wrapped tools are available as async functions. LLMs are good at writing code, so chaining several
-tool calls in one script is often more reliable and cheaper than classic tool calling
-([background](https://blog.cloudflare.com/code-mode/)).
-
-```python
-import webbrowser
-
-from pydantic_ai import Agent
-from pydantic_ai.toolsets.function import FunctionToolset
-from llmling_models import CodeModeToolset
-
-browser_toolset = FunctionToolset(tools=[webbrowser.open])
-code_toolset = CodeModeToolset(toolsets=[browser_toolset])
-
-agent = Agent(model="openai:gpt-4o-mini", toolsets=[code_toolset])
-async with agent:
-    result = await agent.run("Open google.com in a new tab")
-    # The model writes e.g.: await open("https://google.com", new=2)
-```
-
-## Providers
-
-pydantic-ai `Provider` implementations for OpenAI-compatible services:
-
-```python
-from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from llmling_models.providers.lm_studio_provider import LMStudioProvider
-
-provider = LMStudioProvider(base_url="http://localhost:1234/v1")
-model = OpenAIChatModel("model-name", provider=provider)  # a model loaded in LM Studio
-agent = Agent(model)
-```
-
-`llmling_models.providers.infer_provider()` extends pydantic-ai's provider lookup with
-`copilot`, `grok`, `perplexity`, `lm-studio`, `requesty`, `zen` and
-`opencode-go`, and falls back to pydantic-ai for everything else.
-
 ## Model configs
 
 `llmling_models_config` is a lightweight package of pydantic models for declaring models in
@@ -267,6 +214,20 @@ model = config.get_model()
 settings = config.get_model_settings()
 ```
 
+Any OpenAI-compatible service (LM Studio, Perplexity, Requesty, OpenCode Zen, a self-hosted
+gateway) is a `type: openai-compatible` config:
+
+```python
+from llmling_models_config import OpenAICompatibleModelConfig
+
+config = OpenAICompatibleModelConfig(
+    identifier="qwen/qwen3-coder",
+    base_url="http://localhost:1234/v1",
+    provider_name="lm-studio",
+)
+model = config.get_model()
+```
+
 ## CLI
 
 With the `server` extra installed:
@@ -276,14 +237,7 @@ With the `server` extra installed:
 llmling-models serve --model gpt4=openai:gpt-4o --port 8000 --api-key secret
 llmling-models serve --config models.yml
 llmling-models serve --auto-discover
-
-# GitHub Copilot device-flow login
-llmling-models copilot-auth
 ```
-
-Anthropic does not permit other tools to log in with a Claude plan
-([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)), so
-there is no Claude Pro/Max login here; use an Anthropic API key.
 
 ## License
 

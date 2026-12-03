@@ -3,7 +3,7 @@
 [project]
 name = "llmling-models"
 version = "1.9.0"
-description = "Extra pydantic-ai models, providers and toolsets (human-in-the-loop, model routing, code mode) for AgentPool"
+description = "Extra pydantic-ai models (human-in-the-loop, model routing, remote models) and model configs for AgentPool"
 readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"
@@ -19,7 +19,6 @@ keywords = [
   "llm",
   "openai-compatible",
   "pydantic-ai",
-  "toolsets",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -50,13 +49,11 @@ Documentation = "https://phil65.github.io/LLMling-models/"
 Homepage = "https://github.com/phil65/LLMling-models"
 Issues = "https://github.com/phil65/LLMling-models/issues"
 Source = "https://github.com/phil65/LLMling-models"
-"Spec: OAuth flows (pi reference)" = "https://github.com/earendil-works/pi/tree/main/packages/ai/src/auth/oauth"
 
 [project.scripts]
 llmling-models = "llmling_models.__main__:main_cli"
 
 [project.optional-dependencies]
-codemode = ["fastmcp>=2.0.0"]
 default = ["pydantic-ai"]
 openai = ["openai"]
 remote = ["fastapi", "uvicorn", "websockets>=14.0"]

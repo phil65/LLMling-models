@@ -864,6 +864,113 @@ class OpenAIModelConfig(BaseModelConfig):
         return infer_model("openai:" + self.identifier)
 
 
+class OpenAICompatibleModelConfig(BaseModelConfig):
+    """A model served by any OpenAI-compatible API, given its base URL.
+
+    For gateways and local servers without a provider of their own in pydantic-ai, such as
+    LM Studio (`http://localhost:1234/v1`), Perplexity (`https://api.perplexity.ai`),
+    Requesty (`https://router.requesty.ai/v1`) or OpenCode Zen (`https://opencode.ai/zen/v1`).
+    """
+
+    model_config = ConfigDict(json_schema_extra={"x-doc-title": "OpenAI-compatible model"})
+
+    type: Literal["openai-compatible"] = Field(default="openai-compatible", init=False)
+    """Type identifier for OpenAI-compatible models."""
+
+    identifier: str = Field(examples=["qwen/qwen3-coder", "sonar-pro"], title="Model identifier")
+    """The model's name as the service knows it."""
+
+    base_url: str = Field(
+        examples=["http://localhost:1234/v1", "https://router.requesty.ai/v1"],
+        title="Base URL",
+    )
+    """The base URL of the service's OpenAI-compatible API."""
+
+    provider_name: str = Field(
+        examples=["lm-studio", "requesty", "perplexity"],
+        title="Provider name",
+    )
+    """Names the service in message history and telemetry.
+
+    Stateful history data (response and file IDs) is only sent back to a provider of the same
+    name, so changing it later stops that data from being sent for older history.
+    """
+
+    api_key: SecretStr | None = Field(default=None, title="API key", examples=["sk-..."])
+    """The service's API key, if it needs one (`OPENAI_API_KEY` is never sent to it)."""
+
+    api: Literal["chat", "responses"] = Field(default="chat", title="API")
+    """Which OpenAI API the service implements: Chat Completions, or the Responses API."""
+
+    headers: dict[str, str] | None = Field(
+        default=None,
+        examples=[{"HTTP-Referer": "https://example.com", "X-Title": "My App"}],
+        title="Extra headers",
+    )
+    """Extra HTTP headers sent with every request."""
+
+    max_tokens: int | None = Field(
+        default=None, ge=1, examples=[1024, 4096], title="Maximum tokens"
+    )
+    """The maximum number of tokens to generate before stopping."""
+
+    temperature: float | None = Field(
+        default=None, ge=0.0, examples=[0.0, 0.7, 1.0], title="Temperature"
+    )
+    """Amount of randomness injected into the response."""
+
+    top_p: float | None = Field(
+        default=None, ge=0.0, le=1.0, examples=[0.9, 1.0], title="Top-p (nucleus sampling)"
+    )
+    """Nucleus sampling: only tokens within this cumulative probability are considered."""
+
+    timeout: float | None = Field(
+        default=None, gt=0, examples=[60.0, 600.0], title="Request timeout"
+    )
+    """Override the client-level default timeout for a request, in seconds."""
+
+    seed: int | None = Field(default=None, examples=[42], title="Random seed")
+    """The random seed to use, if the service supports it."""
+
+    stop_sequences: list[str] | None = Field(
+        default=None, examples=[["\n\n"]], title="Stop sequences"
+    )
+    """Sequences that make the model stop generating."""
+
+    extra_body: dict[str, Any] | None = Field(default=None, title="Extra body")
+    """Extra JSON fields sent in the request body (service-specific options)."""
+
+    def get_model_settings(self) -> PyAIModelSettings:
+        """Get model settings in pydantic-ai format."""
+        from pydantic_ai import ModelSettings
+
+        settings = {
+            "max_tokens": self.max_tokens,
+            "temperature": self.temperature,
+            "top_p": self.top_p,
+            "timeout": self.timeout,
+            "seed": self.seed,
+            "stop_sequences": self.stop_sequences,
+            "extra_headers": self.headers,
+            "extra_body": self.extra_body,
+        }
+        return ModelSettings(**{k: v for k, v in settings.items() if v is not None})  # type: ignore[typeddict-item]
+
+    def get_model(self) -> Model:
+        """Create the model, talking to the configured base URL."""
+        from pydantic_ai.models.openai import OpenAIChatModel, OpenAIResponsesModel
+        from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
+
+        provider = OpenAICompatibleProvider(
+            self.provider_name,
+            base_url=self.base_url,
+            api_key=self.api_key.get_secret_value() if self.api_key else None,
+        )
+        if self.api == "responses":
+            return OpenAIResponsesModel(self.identifier, provider=provider)
+        return OpenAIChatModel(self.identifier, provider=provider)
+
+
 class OpenRouterModelConfig(BaseModelConfig):
     """Configuration for OpenRouter models.
 
@@ -1486,6 +1593,7 @@ AnyModelConfig = Annotated[
     | TestModelConfig
     | UserSelectModelConfig
     | OpenAIModelConfig
+    | OpenAICompatibleModelConfig
     | AnthropicModelConfig
     | GeminiModelConfig,
     Field(discriminator="type"),

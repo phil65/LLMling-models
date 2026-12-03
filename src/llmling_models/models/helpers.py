@@ -1,12 +1,10 @@
 """Utility functions for model handling."""
 
 import logging
-import os
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ImportString
 from pydantic_ai.models import infer_model as infer_model_
-from pydantic_ai.models.openai import OpenAIChatModel
 
 
 logger = logging.getLogger(__name__)
@@ -15,35 +13,15 @@ if TYPE_CHECKING:
     from pydantic_ai.models import Model
 
 
-def _get_openai_based_model(
-    model: str, base_url: str | None = None, api_key: str | None = None
-) -> Model:
-    """Get model instance with appropriate implementation based on environment."""
-    # Check if this is a provider model (contains colon)
-    provider_name = None
-    model_name = model
-
-    if ":" in model:
-        provider_name, model_name = model.split(":", 1)
-
-    # For regular environments and recognized providers, use the provider interface
-    from pydantic_ai.models.openai import OpenAIResponsesModel
-
-    if provider_name:
-        try:
-            from llmling_models.providers import infer_provider
-
-            provider = infer_provider(provider_name)
-            if provider_name.startswith("openai"):
-                return OpenAIResponsesModel(model_name=model_name, provider="openai")
-            return OpenAIChatModel(model_name=model_name, provider=provider)
-        except ValueError:
-            # If provider not recognized, continue with direct approach
-            pass
-    from pydantic_ai.providers.openai import OpenAIProvider
-
-    provider = OpenAIProvider(base_url=base_url, api_key=api_key)
-    return OpenAIResponsesModel(model_name=model_name, provider=provider)
+_OPENAI_COMPATIBLE = "use a model config of `type: openai-compatible` with its base_url"
+_REMOVED_PREFIXES = {
+    "grok": "use `xai:` (needs pydantic-ai's `xai` extra)",
+    "copilot": "use `github-copilot:` (token in GITHUB_COPILOT_API_KEY)",
+    "zen": f"{_OPENAI_COMPATIBLE} (https://opencode.ai/zen/v1)",
+    "perplexity": f"{_OPENAI_COMPATIBLE} (https://api.perplexity.ai)",
+    "lm-studio": f"{_OPENAI_COMPATIBLE} (http://localhost:1234/v1)",
+}
+"""Prefixes llmling-models used to resolve itself, and what replaces each."""
 
 
 def infer_model(model: str | Model) -> Model:
@@ -79,30 +57,9 @@ def _infer_single_model(model: str | Model) -> Model:  # noqa: PLR0911
     if not isinstance(model, str):
         return model
 
-    if model.startswith("openrouter:"):
-        key = os.getenv("OPENROUTER_API_KEY")
-        return _get_openai_based_model(model, base_url="https://openrouter.ai/api/v1", api_key=key)
-    if model.startswith("grok:"):
-        key = os.getenv("X_AI_API_KEY") or os.getenv("GROK_API_KEY")
-        return _get_openai_based_model(model, base_url="https://api.x.ai/v1", api_key=key)
-    if model.startswith("deepseek:"):
-        key = os.getenv("DEEPSEEK_API_KEY")
-        return _get_openai_based_model(model, base_url="https://api.deepseek.com", api_key=key)
-    if model.startswith("perplexity:"):
-        key = os.getenv("PERPLEXITY_API_KEY")
-        return _get_openai_based_model(model, base_url="https://api.perplexity.ai", api_key=key)
-    if model.startswith("lm-studio:"):
-        return _get_openai_based_model(
-            model, base_url="http://localhost:1234/v1/", api_key="lm-studio"
-        )
-    if model.startswith("openai:"):
-        return _get_openai_based_model(model)
-    if model.startswith("zen:"):
-        return _get_openai_based_model(model)
-    if model.startswith("copilot:"):
-        key = os.getenv("GITHUB_COPILOT_API_KEY")
-        return _get_openai_based_model(model, base_url="https://api.githubcopilot.com", api_key=key)
-
+    if replacement := _REMOVED_PREFIXES.get(model.split(":", 1)[0]):
+        msg = f"Model prefix {model.split(':', 1)[0]!r} was removed: {replacement}"
+        raise ValueError(msg)
     if model == "input":
         from llmling_models import InputModel
 

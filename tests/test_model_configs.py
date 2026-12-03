@@ -8,6 +8,7 @@ from llmling_models import infer_model
 from llmling_models_config.configs import (
     AnthropicModelConfig,
     GeminiModelConfig,
+    OpenAICompatibleModelConfig,
     OpenAIModelConfig,
     OpenRouterModelConfig,
 )
@@ -89,3 +90,42 @@ def test_config_package_does_not_import_pydantic_ai() -> None:
     code = "import sys, llmling_models_config; print('pydantic_ai' in sys.modules)"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"
+
+
+def test_openai_compatible_config_chat() -> None:
+    """An OpenAI-compatible service gets its own provider name and base URL, not OpenAI's key."""
+    from pydantic_ai.models.openai import OpenAIChatModel
+
+    config = OpenAICompatibleModelConfig(
+        identifier="qwen/qwen3-coder",
+        base_url="http://localhost:1234/v1",
+        provider_name="lm-studio",
+        headers={"X-Title": "agentpool"},
+        temperature=0.2,
+    )
+    model = config.get_model()
+    assert isinstance(model, OpenAIChatModel)
+    assert model.model_name == "qwen/qwen3-coder"
+    assert model.system == "lm-studio"
+    assert model.base_url == "http://localhost:1234/v1/"
+    assert config.get_model_settings() == {
+        "temperature": 0.2,
+        "extra_headers": {"X-Title": "agentpool"},
+    }
+
+
+def test_openai_compatible_config_responses_and_key() -> None:
+    from pydantic_ai.models.openai import OpenAIResponsesModel
+
+    config = OpenAICompatibleModelConfig.model_validate({
+        "type": "openai-compatible",
+        "identifier": "kimi-k2",
+        "base_url": "https://opencode.ai/zen/v1",
+        "provider_name": "opencode-zen",
+        "api_key": "secret",
+        "api": "responses",
+    })
+    model = config.get_model()
+    assert isinstance(model, OpenAIResponsesModel)
+    assert model.client.api_key == "secret"
+    assert "secret" not in repr(config)

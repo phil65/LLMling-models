@@ -1,23 +1,8 @@
 """Tests for infer_model function."""
 
-import os
-from typing import TYPE_CHECKING
-
 import pytest
 
 from llmling_models.models.helpers import infer_model
-from llmling_models.providers import infer_provider
-from llmling_models.providers.copilot_provider import CopilotProvider
-from llmling_models.providers.lm_studio_provider import LMStudioProvider
-
-
-if TYPE_CHECKING:
-    from pydantic_ai.providers import Provider
-
-
-# Set environment variables for testing
-# os.environ["OPENAI_API_KEY"] = "test_key"
-os.environ["GITHUB_COPILOT_API_KEY"] = "test_key"
 
 
 def test_openai_model():
@@ -42,17 +27,34 @@ def test_import_model():
     assert model.__class__.__name__ == "TestModel"
 
 
-def test_infer_provider_returns_correct_provider_classes():
-    """Test that infer_provider returns the correct provider class instances."""
-    provider_map: dict[str, type[Provider]] = {
-        "copilot": CopilotProvider,
-        "lm-studio": LMStudioProvider,
-    }
+def test_pydantic_ai_providers_are_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prefixes pydantic-ai knows resolve to its own models."""
+    monkeypatch.setenv("GITHUB_COPILOT_API_KEY", "test_key")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test_key")
+    assert infer_model("github-copilot:gpt-5").system == "github-copilot"
+    assert infer_model("deepseek:deepseek-chat").system == "deepseek"
 
-    for provider_name, expected_class in provider_map.items():
-        provider = infer_provider(provider_name)
-        assert isinstance(provider, expected_class)
-        assert provider.name == provider_name
+
+@pytest.mark.parametrize(
+    ("model", "replacement"),
+    [
+        ("grok:grok-4", "xai:"),
+        ("copilot:gpt-4o", "github-copilot:"),
+        ("zen:kimi-k2", "openai-compatible"),
+        ("perplexity:sonar", "openai-compatible"),
+        ("lm-studio:qwen", "openai-compatible"),
+    ],
+)
+def test_removed_prefixes_name_their_replacement(model: str, replacement: str) -> None:
+    """A prefix llmling-models no longer resolves fails with what to use instead."""
+    with pytest.raises(ValueError, match="was removed") as exc_info:
+        infer_model(model)
+    assert replacement in str(exc_info.value)
+
+
+def test_removed_prefix_in_fallback_chain() -> None:
+    with pytest.raises(ValueError, match="'grok' was removed"):
+        infer_model("test,grok:grok-4")
 
 
 if __name__ == "__main__":
