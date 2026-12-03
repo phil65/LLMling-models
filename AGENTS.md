@@ -3,10 +3,10 @@
 ## Overview
 
 `llmling-models` is a library of extra [pydantic-ai](https://ai.pydantic.dev/) `Model`
-implementations, providers and toolsets, built primarily for
+implementations and model configs, built primarily for
 [AgentPool](https://github.com/phil65/agentpool) (a downstream consumer: keep the public API
 stable). It also ships `llmling_models_config`, a lightweight package of pydantic config
-models that build these models, plus a small CLI (OpenAI-compatible server and OAuth logins).
+models that build these models, plus a small CLI (an OpenAI-compatible server).
 
 ## Architecture
 
@@ -15,32 +15,24 @@ Two import packages live under `src/` (both built into one wheel, see
 
 - `src/llmling_models/`: the runtime implementation.
   - `__init__.py`: public API re-exports (`MultiModel`, `InputModel`, `DelegationMultiModel`,
-    `UserSelectModel`, `CodeModeToolset`, `infer_model`, `function_to_model`).
+    `UserSelectModel`, `infer_model`, `function_to_model`).
   - `models/`: `Model` subclasses. `multi.py` (`MultiModel` base, a `schemez.Schema` +
     `Model`), `delegation.py`, `userselect.py`, `augmented.py` (pre/post prompts),
     `input_model/` (human input), `remote_input/` and `remote_model/` (each with a client
     `model.py` and a FastAPI `server.py`), `function_to_model.py`, `test_model.py` (`FixedArgsTestModel`).
-  - `models/helpers.py`: `infer_model()`, which resolves string ids. It handles custom
-    prefixes (`openrouter:`, `grok:`, `copilot:`, `lm-studio:`, `zen:`,
-    `input`, `remote_model:`, `remote_input:`, `import:`, `test:`, ...) and
-    falls back to pydantic-ai.
-  - `providers/`: pydantic-ai `Provider` subclasses (Copilot, LM Studio, Requesty, Moondream,
-    Zen/opencode). `providers/__init__.py:infer_provider()` extends
-    pydantic-ai's provider inference.
-  - `auth/`: OAuth/device-flow token handling per provider (`github_auth.py`,
-    `openai_codex_auth.py`, `poe_auth.py`, `zen_auth.py`).
-    `base.py`/`auth_service.py`/`models.py` define a common backend registry.
-  - `toolsets/codemode_toolset.py`: `CodeModeToolset`, wraps toolsets into one
-    "execute_python" tool. Uses `schemez.ToolsetCodeGenerator`.
-  - `tool_bridge.py`: in-process MCP server exposing Python callables to MCP clients.
+  - `models/helpers.py`: `infer_model()`, which resolves string ids. It handles its own
+    prefixes (`input`, `remote_model:`, `remote_input:`, `import:`, `test:`) and
+    comma-separated fallback chains; every provider prefix goes to pydantic-ai.
+    `_REMOVED_PREFIXES` makes the prefixes it used to resolve itself fail with their
+    replacement.
   - `openai_server/`: OpenAI-compatible FastAPI server (`server.py:OpenAIServer`,
     `model_registry.py:ModelRegistry`).
-  - `__main__.py`: argparse CLI `llmling-models` (`serve`, `copilot-auth`).
+  - `__main__.py`: argparse CLI `llmling-models` (`serve`).
     Imports the server eagerly, needs the `server` extra.
-  - `git_hooks/ai_commit_message.py`: pre-commit hook exposed via `.pre-commit-hooks.yaml`.
   - `formatting.py`, `utils.py`, `log.py`: helpers.
 - `src/llmling_models_config/configs.py`: discriminated-union config models
-  (`AnyModelConfig`, `StringModelConfig`, `OpenAIModelConfig`, `AnthropicModelConfig`, ...).
+  (`AnyModelConfig`, `StringModelConfig`, `OpenAIModelConfig`, `OpenAICompatibleModelConfig`,
+  `AnthropicModelConfig`, ...).
   Each has `get_model()`, which imports from `llmling_models` lazily. Keep this package
   import-light.
 
@@ -49,13 +41,11 @@ Two import packages live under `src/` (both built into one wheel, see
 | Task | Location |
 |---|---|
 | New model-string prefix | `src/llmling_models/models/helpers.py` (`infer_model`) |
-| New provider | `src/llmling_models/providers/`, register in `providers/__init__.py` |
+| An OpenAI-compatible service | `OpenAICompatibleModelConfig` (no provider class needed) |
 | New config type | `src/llmling_models_config/configs.py` + `AnyModelConfig` + `__init__.py` |
-| OAuth / tokens | `src/llmling_models/auth/` |
 | OpenAI-compatible server / CLI | `openai_server/`, `__main__.py` |
 | Public exports | `src/llmling_models/__init__.py` |
 | Tests | `tests/` |
-| Example script | `examples/codemode.py` |
 
 ## Commands
 
@@ -78,22 +68,12 @@ uv build
   line length 100, Google-style docstrings.
 - Type checking is ty only (no mypy). Use `# ty: ignore[rule]` sparingly; no mypy-style
   ignores.
-- Optional third-party imports (fastapi, uvicorn, fastmcp) are done
+- Optional third-party imports (fastapi, uvicorn) are done
   lazily inside functions or in modules that are only imported on demand.
 - HTTP: everything uses `httpx2` (pydantic-ai v2 / openai / anthropic SDKs expect httpx2
   clients); don't import `httpx`.
 - Tests are plain pytest functions in `tests/test_*.py`; they don't hit the network.
 - Conventional commits (commitizen hook in pre-commit).
-
-## Specs
-
-OAuth flows and provider protocols mirrored from other tools (no public spec; the source is the
-reference implementation).
-
-| Spec | URL | Targets | Code | Update check |
-|---|---|---|---|---|
-| OpenAI Codex (ChatGPT Plus/Pro) OAuth | https://github.com/earendil-works/pi/blob/main/packages/ai/src/auth/oauth/openai-codex.ts | mirrors the Codex CLI login (`codex-rs/login`), version unknown; pi-mono port, commit unrecorded | `src/llmling_models/auth/openai_codex_auth.py` | https://github.com/openai/codex/tree/main/codex-rs/login, pi-mono `openai-codex.ts` history |
-| GitHub Copilot device flow + API | https://github.com/earendil-works/pi/blob/main/packages/ai/src/auth/oauth/github-copilot.ts | mirrors Copilot Chat 0.35.0 / VS Code 1.107.0 (headers in `auth/github_auth.py`) | `src/llmling_models/auth/github_auth.py`, `src/llmling_models/providers/copilot_provider.py` | pi-mono `github-copilot.ts` history |
 
 ## Pitfalls
 
@@ -105,11 +85,10 @@ reference implementation).
   `capabilities=[NativeTool(...)]`. Check imports after `uv lock --upgrade`.
 - `llmling_models` imports `pydantic_ai.models.openai` eagerly, hence the
   `pydantic-ai-slim[openai]` dependency.
-- Extras: `server`/`remote` (FastAPI), `codemode` (fastmcp),
-  `default` (full pydantic-ai).
-- Env vars: `OPENROUTER_API_KEY`, `X_AI_API_KEY`/`GROK_API_KEY`, `DEEPSEEK_API_KEY`,
-  `PERPLEXITY_API_KEY`, `GITHUB_COPILOT_API_KEY`, `LM_STUDIO_BASE_URL`, `REQUESTY_API_KEY`,
-  `OPENCODE_API_KEY`. OAuth tokens are stored on disk by the `auth/` token stores.
+- Extras: `server`/`remote` (FastAPI), `default` (full pydantic-ai).
+- Providers, their API keys and logins are pydantic-ai's (`github-copilot`, `openai-codex`,
+  `xai`, ...). The own providers, OAuth logins (Copilot, Codex, Zen, Poe), `CodeModeToolset`,
+  `tool_bridge` and the AI commit-message git hook were removed (2026-12-03).
 - Anthropic Claude Pro/Max OAuth (`anthropic-max:`, `anthropic-auth`) was removed: Anthropic
   does not permit third-party tools to log in with or route requests through Claude plan
   credentials (https://code.claude.com/docs/en/legal-and-compliance).
